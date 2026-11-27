@@ -1,0 +1,45 @@
+name: Build Unsigned AirMouse IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project AirMouse.xcodeproj \
+            -scheme AirMouse \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package AirMouse.ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/AirMouse.app Payload/
+          zip -r -y AirMouse.ipa Payload
+          ls -lh AirMouse.ipa
+
+      - name: Upload AirMouse.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirMouse-IPA
+          path: AirMouse.ipa
