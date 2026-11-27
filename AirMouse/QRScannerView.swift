@@ -10,7 +10,7 @@ struct QRScannerView: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> UIViewController {
-        let controller = UIViewController()
+        let controller = ScannerViewController()
         let session = AVCaptureSession()
 
         guard let device = AVCaptureDevice.default(for: .video),
@@ -29,8 +29,8 @@ struct QRScannerView: UIViewControllerRepresentable {
         }
 
         let preview = AVCaptureVideoPreviewLayer(session: session)
-        preview.frame = UIScreen.main.bounds
         preview.videoGravity = .resizeAspectFill
+        controller.previewLayer = preview
         controller.view.layer.addSublayer(preview)
 
         context.coordinator.session = session
@@ -42,6 +42,15 @@ struct QRScannerView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+
+    private final class ScannerViewController: UIViewController {
+        var previewLayer: AVCaptureVideoPreviewLayer?
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            previewLayer?.frame = view.bounds
+        }
+    }
 
     final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
         let parent: QRScannerView
@@ -59,20 +68,35 @@ struct QRScannerView: UIViewControllerRepresentable {
         ) {
             guard !didScan,
                   let obj = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
-                  let value = obj.stringValue else { return }
+                  let value = obj.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { return }
 
-            // Expected format: airmouse://192.168.1.5:5005 or 192.168.1.5:5005
-            let cleaned = value.replacingOccurrences(of: "airmouse://", with: "")
-            let parts = cleaned.split(separator: ":")
-            guard let hostPart = parts.first else { return }
-            let host = String(hostPart)
-            let port = parts.count > 1 ? (UInt16(parts[1]) ?? 5005) : 5005
+            guard let (host, port) = parseEndpoint(from: value) else { return }
 
             didScan = true
             session?.stopRunning()
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
             parent.onScanned(host, port)
             parent.dismiss()
+        }
+
+        private func parseEndpoint(from raw: String) -> (String, UInt16)? {
+            // Supports airmouse://IP:5005, https://IP:8443, http://IP:5005, IP:5005, or IP
+            if raw.contains("://"), let comps = URLComponents(string: raw), let host = comps.host, !host.isEmpty {
+                let p = comps.port
+                let port: UInt16 = (p == 8443 || p == nil) ? 5005 : UInt16(p!)
+                return (host, port)
+            }
+            let cleaned = raw
+                .replacingOccurrences(of: "airmouse://", with: "")
+                .replacingOccurrences(of: "https://", with: "")
+                .replacingOccurrences(of: "http://", with: "")
+            let parts = cleaned.split(separator: ":")
+            guard let first = parts.first, !first.isEmpty else { return nil }
+            let host = String(first)
+            let rawPort = parts.count > 1 ? UInt16(parts[1]) : nil
+            let port: UInt16 = (rawPort == 8443 || rawPort == nil) ? 5005 : rawPort!
+            return (host, port)
         }
     }
 }

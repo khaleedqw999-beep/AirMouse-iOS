@@ -208,9 +208,12 @@ def main() -> None:
     try:
         while True:
             try:
-                raw, _ = sock.recvfrom(2048)
+                raw, addr = sock.recvfrom(2048)
                 payload = json.loads(raw.decode("utf-8"))
-                handle_packet(payload)
+                if payload.get("type") == "ping":
+                    sock.sendto(b'{"type":"pong"}', addr)
+                else:
+                    handle_packet(payload)
             except socket.timeout:
                 continue
             except Exception as exc:

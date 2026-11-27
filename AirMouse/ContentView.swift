@@ -6,6 +6,7 @@ struct ContentView: View {
     @StateObject private var motion = MotionManager()
     @StateObject private var screen = ScreenClient()
 
+    @AppStorage("lastHostIP") private var savedHostIP: String = ""
     @State private var ipInput: String = ""
     @State private var showScanner: Bool = false
     @State private var showManualIP: Bool = false
@@ -40,9 +41,10 @@ struct ContentView: View {
                             Circle()
                                 .fill(udp.isConnected ? accent : Color.red)
                                 .frame(width: 8, height: 8)
-                            Text(udp.isConnected ? "متصل: \(udp.hostIP)" : "غير متصل")
+                            Text(udp.statusText)
                                 .font(.caption)
                                 .foregroundColor(.gray)
+                                .lineLimit(1)
                         }
                     }
 
@@ -89,9 +91,10 @@ struct ContentView: View {
                             .foregroundColor(.white)
 
                         Button("اتصال") {
-                            udp.connect(host: ipInput, port: 5005)
+                            savedHostIP = ipInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            udp.connect(host: savedHostIP, port: 5005)
                             if showScreen {
-                                screen.start(host: ipInput)
+                                screen.start(host: savedHostIP)
                             }
                             showManualIP = false
                         }
@@ -511,10 +514,17 @@ struct ContentView: View {
         .sheet(isPresented: $showScanner) {
             QRScannerView { host, port in
                 ipInput = host
+                savedHostIP = host
                 udp.connect(host: host, port: port)
                 if showScreen {
                     screen.start(host: host)
                 }
+            }
+        }
+        .onAppear {
+            if !savedHostIP.isEmpty && !udp.isConnected {
+                ipInput = savedHostIP
+                udp.connect(host: savedHostIP, port: 5005)
             }
         }
     }
