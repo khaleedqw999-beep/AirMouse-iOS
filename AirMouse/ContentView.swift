@@ -4,12 +4,14 @@ import UIKit
 struct ContentView: View {
     @StateObject private var udp = UDPClient()
     @StateObject private var motion = MotionManager()
+    @StateObject private var screen = ScreenClient()
 
     @State private var ipInput: String = ""
     @State private var showScanner: Bool = false
     @State private var showManualIP: Bool = false
     @State private var touchpadMode: Bool = false
     @State private var showKeyboard: Bool = false
+    @State private var showScreen: Bool = false
 
     @State private var leftPressed: Bool = false
     @State private var rightPressed: Bool = false
@@ -27,7 +29,7 @@ struct ContentView: View {
         ZStack {
             pageBg.ignoresSafeArea()
 
-            VStack(spacing: 10) {
+            VStack(spacing: 9) {
                 // Header
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -52,7 +54,7 @@ struct ContentView: View {
                         Image(systemName: "network")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundColor(.white)
-                            .padding(10)
+                            .padding(9)
                             .background(cardBg)
                             .clipShape(Circle())
                     }
@@ -60,50 +62,82 @@ struct ContentView: View {
                     Button {
                         showScanner = true
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: "qrcode.viewfinder")
                             Text("مسح QR")
                                 .font(.subheadline.bold())
                         }
                         .foregroundColor(.black)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
                         .background(accent)
                         .clipShape(Capsule())
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(cardBg)
-                .cornerRadius(16)
+                .cornerRadius(15)
 
                 if showManualIP {
                     HStack(spacing: 8) {
                         TextField("IP اللابتوب (مثال: 192.168.1.5)", text: $ipInput)
                             .keyboardType(.decimalPad)
-                            .padding(10)
+                            .padding(9)
                             .background(Color.black.opacity(0.35))
                             .cornerRadius(10)
                             .foregroundColor(.white)
 
                         Button("اتصال") {
                             udp.connect(host: ipInput, port: 5005)
+                            if showScreen {
+                                screen.start(host: ipInput)
+                            }
                             showManualIP = false
                         }
                         .font(.subheadline.bold())
                         .foregroundColor(.black)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 9)
                         .background(accent)
                         .cornerRadius(10)
                     }
-                    .padding(10)
+                    .padding(9)
                     .background(cardBg)
                     .cornerRadius(14)
                 }
 
-                // Mode & Keyboard Bar
-                HStack(spacing: 10) {
+                // Mode & Feature Bar (Screen, Touchpad/Air, Keyboard)
+                HStack(spacing: 8) {
+                    Button {
+                        haptic(.light)
+                        showScreen.toggle()
+                        if showScreen {
+                            touchpadMode = true
+                            if motion.isTracking {
+                                motion.stop()
+                            }
+                            screen.start(host: udp.hostIP)
+                        } else {
+                            screen.stop()
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "display")
+                            Text("الشاشة")
+                                .font(.caption.bold())
+                        }
+                        .foregroundColor(showScreen ? accent : .white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(showScreen ? accent.opacity(0.15) : cardBg)
+                        .cornerRadius(13)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13)
+                                .stroke(showScreen ? accent : Color.white.opacity(0.08), lineWidth: 1)
+                        )
+                    }
+
                     Button {
                         haptic(.light)
                         touchpadMode.toggle()
@@ -111,18 +145,18 @@ struct ContentView: View {
                             motion.stop()
                         }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: touchpadMode ? "gyroscope" : "hand.draw.fill")
-                            Text(touchpadMode ? "ماوس هوائي" : "ماوس باد (لمس)")
-                                .font(.subheadline.bold())
+                        HStack(spacing: 5) {
+                            Image(systemName: touchpadMode ? "hand.draw.fill" : "gyroscope")
+                            Text(touchpadMode ? "ماوس باد" : "هوائي")
+                                .font(.caption.bold())
                         }
                         .foregroundColor(touchpadMode ? accent : .white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 9)
                         .background(touchpadMode ? accent.opacity(0.15) : cardBg)
-                        .cornerRadius(14)
+                        .cornerRadius(13)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 14)
+                            RoundedRectangle(cornerRadius: 13)
                                 .stroke(touchpadMode ? accent : Color.white.opacity(0.08), lineWidth: 1)
                         )
                     }
@@ -131,18 +165,18 @@ struct ContentView: View {
                         haptic(.light)
                         showKeyboard.toggle()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: "keyboard")
                             Text("الكيبورد")
-                                .font(.subheadline.bold())
+                                .font(.caption.bold())
                         }
                         .foregroundColor(showKeyboard ? accent : .white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 9)
                         .background(showKeyboard ? accent.opacity(0.15) : cardBg)
-                        .cornerRadius(14)
+                        .cornerRadius(13)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 14)
+                            RoundedRectangle(cornerRadius: 13)
                                 .stroke(showKeyboard ? accent : Color.white.opacity(0.08), lineWidth: 1)
                         )
                     }
@@ -160,7 +194,7 @@ struct ContentView: View {
                                 udp.send(dict: ["type": "key", "key": key])
                             }
                         )
-                        .frame(height: 36)
+                        .frame(height: 34)
                         .padding(.horizontal, 10)
                         .background(Color.black.opacity(0.4))
                         .cornerRadius(10)
@@ -172,8 +206,8 @@ struct ContentView: View {
                             Image(systemName: "delete.left")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 9)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 8)
                                 .background(Color.white.opacity(0.08))
                                 .cornerRadius(10)
                         }
@@ -185,8 +219,8 @@ struct ContentView: View {
                             Image(systemName: "return")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 9)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 8)
                                 .background(Color.white.opacity(0.08))
                                 .cornerRadius(10)
                         }
@@ -197,13 +231,13 @@ struct ContentView: View {
                             Image(systemName: "xmark")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.gray)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 9)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 8)
                                 .background(Color.white.opacity(0.06))
                                 .cornerRadius(10)
                         }
                     }
-                    .padding(8)
+                    .padding(7)
                     .background(cardBg)
                     .cornerRadius(14)
                     .overlay(
@@ -212,31 +246,64 @@ struct ContentView: View {
                     )
                 }
 
+                // Live Laptop Screen Mirror Box (Aspect-matched at top!)
+                if showScreen {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color.black)
+
+                        if let img = screen.currentImage {
+                            Image(uiImage: img)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .cornerRadius(14)
+                        } else {
+                            VStack(spacing: 8) {
+                                ProgressView()
+                                    .tint(accent)
+                                Text(screen.statusMessage.isEmpty ? "جاري تشغيل بث الشاشة..." : screen.statusMessage)
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                            .padding()
+                        }
+                    }
+                    .aspectRatio(
+                        screen.currentImage.map { $0.size.width / max($0.size.height, 1) } ?? (16.0 / 9.0),
+                        contentMode: .fit
+                    )
+                    .frame(maxWidth: .infinity)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(accent.opacity(0.6), lineWidth: 1.5)
+                    )
+                }
+
                 // Center Area: Touchpad OR Air Mouse Clutch + Side Scroll Strip
                 HStack(spacing: 10) {
                     if touchpadMode {
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             Image(systemName: "hand.point.up.left.fill")
-                                .font(.system(size: 36))
+                                .font(.system(size: showScreen ? 24 : 36))
                                 .foregroundColor(accent)
 
                             Text("ماوس باد باللمس")
-                                .font(.headline.bold())
+                                .font(showScreen ? .subheadline.bold() : .headline.bold())
                                 .foregroundColor(.white)
 
-                            Text("اسحب لتحريك المؤشر • لمسة سريعة = كليك يسار")
-                                .font(.caption)
+                            Text("اسحب لتحريك المؤشر • لمسة = كليك يسار")
+                                .font(.caption2)
                                 .foregroundColor(.gray)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
+                        .padding(10)
                         .background(
-                            RoundedRectangle(cornerRadius: 22)
+                            RoundedRectangle(cornerRadius: 20)
                                 .fill(accent.opacity(0.08))
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 22)
+                            RoundedRectangle(cornerRadius: 20)
                                 .stroke(accent.opacity(0.45), lineWidth: 1.5)
                         )
                         .contentShape(Rectangle())
@@ -289,18 +356,18 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .padding()
                             .background(
-                                RoundedRectangle(cornerRadius: 22)
+                                RoundedRectangle(cornerRadius: 20)
                                     .fill(motion.isTracking ? accent.opacity(0.14) : cardBg)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 22)
+                                RoundedRectangle(cornerRadius: 20)
                                     .stroke(motion.isTracking ? accent : Color.white.opacity(0.08), lineWidth: 2)
                             )
                         }
                     }
 
                     // Touch Scroll Strip
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         Image(systemName: "chevron.up")
                             .font(.caption.bold())
                             .foregroundColor(.gray)
@@ -313,13 +380,13 @@ struct ContentView: View {
                             .font(.caption.bold())
                             .foregroundColor(.gray)
                     }
-                    .frame(width: 66)
+                    .frame(width: 62)
                     .frame(maxHeight: .infinity)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 12)
                     .background(cardBg)
-                    .cornerRadius(20)
+                    .cornerRadius(18)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 20)
+                        RoundedRectangle(cornerRadius: 18)
                             .stroke(Color.white.opacity(0.08), lineWidth: 1)
                     )
                     .gesture(
@@ -342,8 +409,8 @@ struct ContentView: View {
                     )
                 }
 
-                // Settings & Presentation Controls
-                VStack(spacing: 9) {
+                // Compact Sensitivity & Extra Controls
+                VStack(spacing: 8) {
                     HStack {
                         Text("الحساسية")
                             .font(.caption)
@@ -353,96 +420,101 @@ struct ContentView: View {
                         Text(String(format: "%.1fx", motion.sensitivity))
                             .font(.caption.monospacedDigit())
                             .foregroundColor(.white)
-                            .frame(width: 36)
+                            .frame(width: 34)
                     }
 
-                    HStack(spacing: 7) {
-                        Button {
-                            motion.remoteGrip.toggle()
-                            haptic(.light)
-                        } label: {
-                            Text(motion.remoteGrip ? "مسكة ريموت" : "مسكة عمودية")
-                                .font(.caption.bold())
-                                .foregroundColor(accent)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(Color.white.opacity(0.06))
-                                .cornerRadius(10)
+                    if !showScreen {
+                        HStack(spacing: 7) {
+                            Button {
+                                motion.remoteGrip.toggle()
+                                haptic(.light)
+                            } label: {
+                                Text(motion.remoteGrip ? "مسكة ريموت" : "مسكة عمودية")
+                                    .font(.caption.bold())
+                                    .foregroundColor(accent)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.06))
+                                    .cornerRadius(10)
+                            }
+
+                            Button {
+                                udp.send(dict: ["type": "key", "key": "left"])
+                                haptic(.light)
+                            } label: {
+                                Text("◀ السابق")
+                                    .font(.caption.bold())
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.06))
+                                    .cornerRadius(10)
+                            }
+
+                            Button {
+                                udp.send(dict: ["type": "key", "key": "right"])
+                                haptic(.light)
+                            } label: {
+                                Text("التالي ▶")
+                                    .font(.caption.bold())
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.06))
+                                    .cornerRadius(10)
+                            }
                         }
 
-                        Button {
-                            udp.send(dict: ["type": "key", "key": "left"])
-                            haptic(.light)
-                        } label: {
-                            Text("◀ السابق")
-                                .font(.caption.bold())
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(Color.white.opacity(0.06))
-                                .cornerRadius(10)
-                        }
+                        HStack(spacing: 7) {
+                            Button {
+                                motion.invertX.toggle()
+                                haptic(.light)
+                            } label: {
+                                Text("عكس أفقي")
+                                    .font(.caption.bold())
+                                    .foregroundColor(motion.invertX ? accent : .white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(motion.invertX ? accent.opacity(0.15) : Color.white.opacity(0.06))
+                                    .cornerRadius(10)
+                            }
 
-                        Button {
-                            udp.send(dict: ["type": "key", "key": "right"])
-                            haptic(.light)
-                        } label: {
-                            Text("التالي ▶")
-                                .font(.caption.bold())
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(Color.white.opacity(0.06))
-                                .cornerRadius(10)
-                        }
-                    }
-
-                    HStack(spacing: 7) {
-                        Button {
-                            motion.invertX.toggle()
-                            haptic(.light)
-                        } label: {
-                            Text("عكس أفقي")
-                                .font(.caption.bold())
-                                .foregroundColor(motion.invertX ? accent : .white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 7)
-                                .background(motion.invertX ? accent.opacity(0.15) : Color.white.opacity(0.06))
-                                .cornerRadius(10)
-                        }
-
-                        Button {
-                            motion.invertY.toggle()
-                            haptic(.light)
-                        } label: {
-                            Text("عكس عمودي")
-                                .font(.caption.bold())
-                                .foregroundColor(motion.invertY ? accent : .white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 7)
-                                .background(motion.invertY ? accent.opacity(0.15) : Color.white.opacity(0.06))
-                                .cornerRadius(10)
+                            Button {
+                                motion.invertY.toggle()
+                                haptic(.light)
+                            } label: {
+                                Text("عكس عمودي")
+                                    .font(.caption.bold())
+                                    .foregroundColor(motion.invertY ? accent : .white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(motion.invertY ? accent.opacity(0.15) : Color.white.opacity(0.06))
+                                    .cornerRadius(10)
+                            }
                         }
                     }
                 }
-                .padding(11)
+                .padding(10)
                 .background(cardBg)
-                .cornerRadius(16)
+                .cornerRadius(15)
 
                 // Left & Right Click Buttons at the BOTTOM (Support press + drag!)
                 HStack(spacing: 10) {
                     clickButton(title: "كليك يسار", subtitle: "Left Click", button: "left", isPressed: $leftPressed)
                     clickButton(title: "كليك يمين", subtitle: "Right Click", button: "right", isPressed: $rightPressed)
                 }
-                .frame(height: 82)
+                .frame(height: showScreen ? 70 : 80)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
         }
         .sheet(isPresented: $showScanner) {
             QRScannerView { host, port in
                 ipInput = host
                 udp.connect(host: host, port: port)
+                if showScreen {
+                    screen.start(host: host)
+                }
             }
         }
     }
@@ -464,7 +536,7 @@ struct ContentView: View {
         button: String,
         isPressed: Binding<Bool>
     ) -> some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             Text(title)
                 .font(.headline.bold())
                 .foregroundColor(.white)
@@ -474,9 +546,9 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(isPressed.wrappedValue ? accent.opacity(0.22) : cardBg)
-        .cornerRadius(18)
+        .cornerRadius(16)
         .overlay(
-            RoundedRectangle(cornerRadius: 18)
+            RoundedRectangle(cornerRadius: 16)
                 .stroke(isPressed.wrappedValue ? accent : Color.white.opacity(0.08), lineWidth: 1.5)
         )
         .scaleEffect(isPressed.wrappedValue ? 0.97 : 1.0)
