@@ -18,10 +18,6 @@ struct ContentView: View {
     @State private var rightPressed: Bool = false
     @State private var lastScrollY: CGFloat? = nil
 
-    @State private var lastTouchLoc: CGPoint? = nil
-    @State private var touchMovedDist: CGFloat = 0
-    @State private var touchStartTime: Date = .distantPast
-
     private let accent = Color(red: 0.0, green: 0.90, blue: 0.63)
     private let cardBg = Color(red: 0.09, green: 0.11, blue: 0.15)
     private let pageBg = Color(red: 0.04, green: 0.05, blue: 0.08)
@@ -285,22 +281,43 @@ struct ContentView: View {
                 // Center Area: Touchpad OR Air Mouse Clutch + Side Scroll Strip
                 HStack(spacing: 10) {
                     if touchpadMode {
-                        VStack(spacing: 6) {
-                            Image(systemName: "hand.point.up.left.fill")
-                                .font(.system(size: showScreen ? 24 : 36))
-                                .foregroundColor(accent)
+                        ZStack {
+                            VStack(spacing: 6) {
+                                Image(systemName: "hand.point.up.left.fill")
+                                    .font(.system(size: showScreen ? 24 : 36))
+                                    .foregroundColor(accent)
 
-                            Text("ماوس باد باللمس")
-                                .font(showScreen ? .subheadline.bold() : .headline.bold())
-                                .foregroundColor(.white)
+                                Text("ماوس باد باللمس")
+                                    .font(showScreen ? .subheadline.bold() : .headline.bold())
+                                    .foregroundColor(.white)
 
-                            Text("اسحب لتحريك المؤشر • لمسة = كليك يسار")
-                                .font(.caption2)
-                                .foregroundColor(.gray)
-                                .multilineTextAlignment(.center)
+                                Text("سحب = تحريك • لمسة = يسار • إصبعين = يمين")
+                                    .font(.caption2)
+                                    .foregroundColor(.gray)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(10)
+                            .allowsHitTesting(false)
+
+                            TouchPadSurface(
+                                sensitivity: motion.sensitivity,
+                                onMove: { dx, dy in
+                                    udp.send(dict: ["type": "move", "dx": dx, "dy": dy])
+                                },
+                                onLeftTap: {
+                                    haptic(.light)
+                                    udp.send(dict: ["type": "click", "button": "left", "action": "tap"])
+                                },
+                                onRightTap: {
+                                    haptic(.medium)
+                                    udp.send(dict: ["type": "click", "button": "right", "action": "tap"])
+                                },
+                                onScroll: { dy in
+                                    udp.send(dict: ["type": "scroll", "dy": dy])
+                                }
+                            )
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(10)
                         .background(
                             RoundedRectangle(cornerRadius: 20)
                                 .fill(accent.opacity(0.08))
@@ -309,35 +326,7 @@ struct ContentView: View {
                             RoundedRectangle(cornerRadius: 20)
                                 .stroke(accent.opacity(0.45), lineWidth: 1.5)
                         )
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    let loc = value.location
-                                    if let prev = lastTouchLoc {
-                                        let rawDx = loc.x - prev.x
-                                        let rawDy = loc.y - prev.y
-                                        touchMovedDist += hypot(rawDx, rawDy)
-                                        let speed = 1.45 * motion.sensitivity
-                                        let dx = Double(rawDx) * speed
-                                        let dy = Double(rawDy) * speed
-                                        if abs(dx) > 0.05 || abs(dy) > 0.05 {
-                                            udp.send(dict: ["type": "move", "dx": dx, "dy": dy])
-                                        }
-                                    } else {
-                                        touchStartTime = Date()
-                                        touchMovedDist = 0
-                                    }
-                                    lastTouchLoc = loc
-                                }
-                                .onEnded { _ in
-                                    if touchMovedDist < 8 && Date().timeIntervalSince(touchStartTime) < 0.25 {
-                                        haptic(.light)
-                                        udp.send(dict: ["type": "click", "button": "left", "action": "tap"])
-                                    }
-                                    lastTouchLoc = nil
-                                }
-                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
                     } else {
                         Button {
                             toggleTracking()
@@ -668,5 +657,134 @@ private struct RemoteTextField: UIViewRepresentable {
             prevText = ""
             return false
         }
+    }
+}
+
+private final class MultiTouchPadUIView: UIView {
+    var sensitivity: Double = 1.4
+    var onMove: ((Double, Double) -> Void)?
+    var onLeftTap: (() -> Void)?
+    var onRightTap: (() -> Void)?
+    var onScroll: ((Double) -> Void)?
+
+    private var activeTouches: [UITouch: CGPoint] = [:]
+    private var maxTouchCount: Int = 0
+    private var touchStartTime: Date = .distantPast
+    private var totalMoved: CGFloat = 0
+    private var twoFingerScrollAcc: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if activeTouches.isEmpty {
+            touchStartTime = Date()
+            totalMoved = 0
+            twoFingerScrollAcc = 0
+            maxTouchCount = touches.count
+        } else {
+            maxTouchCount = max(maxTouchCount, activeTouches.count + touches.count)
+        }
+        for t in touches {
+            activeTouches[t] = t.location(in: self)
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if activeTouches.count == 1 && maxTouchCount == 1, let t = touches.first, let prev = activeTouches[t] {
+            let loc = t.location(in: self)
+            let rawDx = loc.x - prev.x
+            let rawDy = loc.y - prev.y
+            totalMoved += hypot(rawDx, rawDy)
+            let speed = 1.45 * sensitivity
+            let dx = Double(rawDx) * speed
+            let dy = Double(rawDy) * speed
+            if abs(dx) > 0.05 || abs(dy) > 0.05 {
+                onMove?(dx, dy)
+            }
+        } else if activeTouches.count >= 2 {
+            var dySum: CGFloat = 0
+            var count: CGFloat = 0
+            for t in touches {
+                if let prev = activeTouches[t] {
+                    let loc = t.location(in: self)
+                    dySum += (loc.y - prev.y)
+                    count += 1
+                }
+            }
+            if count > 0 {
+                let avgDy = dySum / count
+                totalMoved += abs(avgDy)
+                twoFingerScrollAcc += avgDy
+                if abs(twoFingerScrollAcc) >= 12 {
+                    onScroll?(twoFingerScrollAcc > 0 ? 1.5 : -1.5)
+                    twoFingerScrollAcc = 0
+                }
+            }
+        }
+
+        for t in touches {
+            activeTouches[t] = t.location(in: self)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        finishTouches(touches)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        finishTouches(touches)
+    }
+
+    private func finishTouches(_ touches: Set<UITouch>) {
+        for t in touches {
+            activeTouches.removeValue(forKey: t)
+        }
+        if activeTouches.isEmpty {
+            let elapsed = Date().timeIntervalSince(touchStartTime)
+            if totalMoved < 12 && elapsed < 0.28 {
+                if maxTouchCount >= 2 {
+                    onRightTap?()
+                } else if maxTouchCount == 1 {
+                    onLeftTap?()
+                }
+            }
+            maxTouchCount = 0
+            totalMoved = 0
+            twoFingerScrollAcc = 0
+        }
+    }
+}
+
+private struct TouchPadSurface: UIViewRepresentable {
+    let sensitivity: Double
+    let onMove: (Double, Double) -> Void
+    let onLeftTap: () -> Void
+    let onRightTap: () -> Void
+    let onScroll: (Double) -> Void
+
+    func makeUIView(context: Context) -> MultiTouchPadUIView {
+        let view = MultiTouchPadUIView()
+        updateView(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: MultiTouchPadUIView, context: Context) {
+        updateView(uiView)
+    }
+
+    private func updateView(_ view: MultiTouchPadUIView) {
+        view.sensitivity = sensitivity
+        view.onMove = onMove
+        view.onLeftTap = onLeftTap
+        view.onRightTap = onRightTap
+        view.onScroll = onScroll
     }
 }
