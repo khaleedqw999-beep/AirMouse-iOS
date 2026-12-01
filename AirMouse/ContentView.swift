@@ -495,6 +495,7 @@ struct ContentView: View {
                     clickButton(title: "كليك يسار", subtitle: "Left Click", button: "left", isPressed: $leftPressed)
                     clickButton(title: "كليك يمين", subtitle: "Right Click", button: "right", isPressed: $rightPressed)
                 }
+                .environment(\.layoutDirection, .leftToRight)
                 .frame(height: showScreen ? 70 : 80)
             }
             .padding(.horizontal, 14)
